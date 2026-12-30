@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { analyse, equationText, summarise } from "../../js/analysis.js";
 import { ASSAYS } from "../../js/assays.js";
 import { EXAMPLES } from "../../js/examples.js";
-import { gelLoading } from "../../js/gel.js";
+import { gelLoading, gelProblem } from "../../js/gel.js";
 import { parseGrid, parseNumber } from "../../js/paste.js";
 
 const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
@@ -192,6 +192,34 @@ test("gel loading volumes add up", () => {
   near(dilute.maxUg, 15, 1e-12);
   assert.equal(gelLoading(4000 / 3, o).status, "ok"); // exactly fills the lane
   assert.equal(gelLoading(null, o), null);
+});
+
+test("DTT takes up room in the lane", () => {
+  const o = { targetUg: 20, finalUl: 20, strength: 4, dttStockM: 1, dttMm: 100 };
+  const v = gelLoading(4000, o);
+  near(v.dtt, 2, 1e-12);
+  near(v.water, 8, 1e-12);
+  near(v.sample + v.buffer + v.dtt + v.water, 20, 1e-12);
+  near(gelLoading(4000, { ...o, dttStockM: 0.5, dttMm: 50 }).dtt, 2, 1e-12);
+  // 14 µL of sample fits without DTT, but not with it.
+  const conc = 20000 / 14;
+  assert.equal(gelLoading(conc, { ...o, dttMm: 0 }).status, "ok");
+  assert.equal(gelLoading(conc, o).status, "too-dilute");
+  near(gelLoading(1000, o).maxUg, 13, 1e-12);
+  assert.equal(gelLoading(4000, { ...o, dttMm: 0, dttStockM: null }).dtt, 0); // stock not needed
+});
+
+test("unusable gel settings are explained", () => {
+  const o = { targetUg: 20, finalUl: 20, strength: 4, dttStockM: 1, dttMm: 100 };
+  assert.equal(gelProblem(o), null);
+  for (const [bad, message] of [
+    [{ targetUg: null }, /protein amount/], [{ dttMm: NaN }, /or 0 for no DTT/], [{ dttMm: -5 }, /or 0 for no DTT/],
+    [{ dttStockM: 0 }, /stock concentration/], [{ dttStockM: null }, /stock concentration/],
+    [{ dttMm: 750 }, /no room/], [{ dttMm: 900 }, /no room/],
+  ]) {
+    assert.match(gelProblem({ ...o, ...bad }), message);
+    assert.equal(gelLoading(4000, { ...o, ...bad }), null);
+  }
 });
 
 test("cells and pasted blocks are parsed", () => {

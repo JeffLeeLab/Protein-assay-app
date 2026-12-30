@@ -85,6 +85,38 @@ test("sample buffer blank changes samples only, and is saved", async () => {
   await page.context().close();
 });
 
+test("DTT volumes follow the stock and final concentrations", async () => {
+  const page = await open("Rapid Gold BCA");
+  await page.getByRole("button", { name: "Load example" }).click();
+  const heads = () => page.locator("#gel-table thead th").allTextContents();
+  const first = () => page.locator("#gel-table tbody tr").first().locator("td").allTextContents();
+  assert.equal((await heads())[4], "1 M DTT (µL)");
+  const row = await first();
+  assert.equal(row[4], "2.0");
+  assert.ok(Math.abs(row.slice(2, 6).reduce((a, v) => a + Number(v), 0) - 20) < 0.11);
+  await page.getByLabel("DTT stock (M)").fill("0.5");
+  await page.getByLabel("Final DTT (mM)").fill("10");
+  assert.equal((await first())[4], "0.40");
+  await page.getByLabel("DTT stock (M)").fill("");
+  await page.getByText("Enter a DTT stock concentration above 0").waitFor();
+  await page.getByLabel("Final DTT (mM)").fill("0");
+  assert.ok(!(await heads()).some((t) => t.includes("DTT")));
+  await page.reload();
+  assert.equal(await page.getByLabel("Final DTT (mM)").inputValue(), "0");
+  // Settings saved before DTT existed get the defaults and keep the rest.
+  await page.getByLabel("Final volume (µL)").fill("30");
+  await page.evaluate(() => {
+    const key = "protein-assay-app:v1";
+    const s = JSON.parse(localStorage.getItem(key));
+    for (const a of Object.values(s.assays)) { delete a.gel.dttMm; delete a.gel.dttStockM; }
+    localStorage.setItem(key, JSON.stringify(s));
+  });
+  await page.reload();
+  assert.equal(await page.getByLabel("Final volume (µL)").inputValue(), "30");
+  assert.equal((await first())[4], "3.0");
+  await page.context().close();
+});
+
 test("entries saved by version 0.1.0 still load", async () => {
   const page = await open("Rapid Gold BCA");
   await page.getByRole("button", { name: "Load example" }).click();

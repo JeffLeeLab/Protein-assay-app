@@ -183,13 +183,14 @@ export async function downloadXlsx(r) {
   });
 
   if (r.gel.rows.length) {
-    const gel = sheet("Gel loading", [22, 14, 13, 16, 12, 14, 40]);
-    title(gel, `${r.gel.targetUg} µg in ${r.gel.finalUl} µL with ${r.gel.strength}x loading buffer`);
+    const gel = sheet("Gel loading", [22, 14, 13, 16, ...(r.gel.dttMm > 0 ? [12] : []), 12, 14, 40]);
+    title(gel, `${r.gel.targetUg} µg in ${r.gel.finalUl} µL with ${r.gel.strength}x loading buffer${r.gel.dttMm > 0 ? ` and ${r.gel.dttMm} mM DTT (from ${r.gel.dttStockM} M stock)` : ", no DTT added"}`);
     table(gel, [
       ["Sample", (g) => g.name],
       ["Final conc. (mg/mL)", (g) => (g.conc === null ? null : g.conc / 1000), "0.000"],
       ["Sample (µL)", (g) => g.volumes?.sample, "0.00"],
       ["Loading buffer (µL)", (g) => (g.volumes?.status === "ok" ? g.volumes.buffer : null), "0.00"],
+      ...(r.gel.dttMm > 0 ? [["DTT stock (µL)", (g) => (g.volumes?.status === "ok" ? g.volumes.dtt : null), "0.00"]] : []),
       ["Water (µL)", (g) => g.volumes?.water, "0.00"],
       ["Most that fits (µg)", (g) => g.volumes?.maxUg, "0.0"],
       ["Note", (g) => g.note],

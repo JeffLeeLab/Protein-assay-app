@@ -11,7 +11,7 @@ import { h } from "./dom.js";
 import { EXAMPLES } from "./examples.js";
 import { downloadCsv, downloadPdf, downloadXlsx } from "./export.js";
 import { MODELS } from "./fit.js";
-import { BUFFER_STRENGTHS, gelLoading } from "./gel.js";
+import { BUFFER_STRENGTHS, gelLoading, gelProblem } from "./gel.js";
 import { parseGrid, parseNumber } from "./paste.js";
 import {
   exampleState, hasReadings, load, MAX_REPLICATES, newAssayState, newSample, newStandard,
@@ -110,7 +110,7 @@ function render() {
         button("Download plot (PDF)", downloadPdf))),
     h("section", {},
       h("h2", {}, "Gel loading"),
-      gelInputs(),
+      ...gelInputs(),
       ui.gel),
   );
   drawTable("standards");
@@ -392,7 +392,7 @@ function gelInputs() {
           refresh();
         },
       }));
-  return h("div", { className: "gel-inputs" },
+  return [h("div", { className: "gel-inputs" },
     field("Protein per lane (µg)", "targetUg"),
     field("Final volume (µL)", "finalUl"),
     h("div", {},
@@ -403,7 +403,11 @@ function gelInputs() {
           g.strength = Number(e.target.value);
           refresh();
         },
-      }, BUFFER_STRENGTHS.map((b) => h("option", { value: b, selected: b === g.strength }, `${b}x`)))));
+      }, BUFFER_STRENGTHS.map((b) => h("option", { value: b, selected: b === g.strength }, `${b}x`)))),
+    field("DTT stock (M)", "dttStockM"),
+    field("Final DTT (mM)", "dttMm")),
+  h("p", { className: "muted small" },
+    "Final DTT is the concentration in the lane. Set it to 0 if you do not add DTT, or if your loading buffer already contains it.")];
 }
 
 function say(text, ...extra) {
@@ -564,9 +568,12 @@ function drawResults(measured, fit) {
 
 function gelRows(result) {
   const g = current().gel;
-  const o = { targetUg: parseNumber(g.targetUg), finalUl: parseNumber(g.finalUl), strength: g.strength };
-  const ready = o.targetUg > 0 && o.finalUl > 0;
-  const rows = !ready || !result.fit ? [] : result.samples.filter((s) => s.status !== "empty").map((s) => {
+  const o = {
+    targetUg: parseNumber(g.targetUg), finalUl: parseNumber(g.finalUl), strength: g.strength,
+    dttMm: parseNumber(g.dttMm) ?? 0, dttStockM: parseNumber(g.dttStockM),
+  };
+  const problem = gelProblem(o);
+  const rows = problem || !result.fit ? [] : result.samples.filter((s) => s.status !== "empty").map((s) => {
     const volumes = gelLoading(s.conc, o);
     const notes = [];
     if (!volumes) notes.push("No concentration");
@@ -574,26 +581,30 @@ function gelRows(result) {
     if (volumes && s.status !== "ok") notes.push("Concentration is extrapolated");
     return { name: s.name, conc: s.conc, volumes, note: notes.join(". ") };
   });
-  return { ...o, ready, rows };
+  return { ...o, problem, rows };
 }
 
 function drawGel(gel, hasResults) {
-  if (!hasResults || !gel.ready) {
+  if (!hasResults || gel.problem) {
     ui.gel.replaceChildren(h("p", { className: "info" },
-      gel.ready ? "Loading volumes appear once there are sample concentrations." : "Enter a protein amount and a final volume above 0."));
+      gel.problem ?? "Loading volumes appear once there are sample concentrations."));
     return;
   }
-  const v = (n) => h("td", { className: "num" }, fmt(n, 1));
+  const v = (n, digits = 1) => h("td", { className: "num" }, fmt(n, digits));
+  const heads = ["Sample", "Final (mg/mL)", "Sample (µL)", `${gel.strength}x buffer (µL)`,
+    ...(gel.dttMm > 0 ? [`${gel.dttStockM} M DTT (µL)`] : []), "Water (µL)", "Note"];
   ui.gel.replaceChildren(h("div", { className: "scroll" }, h("table", { id: "gel-table" },
     h("thead", {}, h("tr", {},
-      ["Sample", "Final (mg/mL)", "Sample (µL)", `${gel.strength}x buffer (µL)`, "Water (µL)", "Note"]
-        .map((t, i) => h("th", { scope: "col", className: i > 0 && i < 5 ? "num" : "" }, t)))),
+      heads.map((t, i) => h("th", { scope: "col", className: i > 0 && i < heads.length - 1 ? "num" : "" }, t)))),
     h("tbody", {}, gel.rows.map((r) => {
       const fits = r.volumes?.status === "ok";
       return h("tr", {},
         h("td", {}, r.name),
         h("td", { className: "num" }, r.conc === null ? "" : fmt(r.conc / 1000, 3)),
-        v(fits ? r.volumes.sample : null), v(fits ? r.volumes.buffer : null), v(fits ? r.volumes.water : null),
+        v(fits ? r.volumes.sample : null), v(fits ? r.volumes.buffer : null),
+        // Small volumes need the second decimal.
+        gel.dttMm > 0 && v(fits ? r.volumes.dtt : null, r.volumes?.dtt < 1 ? 2 : 1),
+        v(fits ? r.volumes.water : null),
         h("td", { className: `wrap${r.note ? " flag" : ""}` }, r.note));
     })))));
 }

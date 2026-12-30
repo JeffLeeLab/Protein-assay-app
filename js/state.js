@@ -31,7 +31,7 @@ export function newAssayState(assay) {
     standards,
     samples: Array.from({ length: DEFAULT_SAMPLES }, newSample),
     buffer: newBuffer(),
-    gel: { targetUg: "20", finalUl: "20", strength: 4 },
+    gel: { targetUg: "20", finalUl: "20", strength: 4, dttStockM: "1", dttMm: "100" },
   };
 }
 
@@ -56,7 +56,10 @@ export function load() {
   }
   for (const a of ASSAYS) {
     const fresh = newAssayState(a);
-    const old = saved?.assays?.[a.id] && { ...fresh, ...saved.assays[a.id] };
+    const old = saved?.assays?.[a.id] && {
+      ...fresh, ...saved.assays[a.id],
+      gel: { ...fresh.gel, ...saved.assays[a.id].gel },
+    };
     // After an update, assays with nothing entered pick up the new defaults.
     const outdated = saved?.version !== APP_VERSION;
     state.assays[a.id] = isUsable(old, fresh) && (hasReadings(old) || !outdated) ? old : fresh;
