@@ -4,6 +4,7 @@
 import { ASSAYS } from "./assays.js";
 import { EXAMPLES } from "./examples.js";
 import { parseNumber } from "./paste.js";
+import { APP_VERSION } from "./version.js";
 
 const KEY = "protein-assay-app:v1";
 export const MAX_REPLICATES = 3;
@@ -23,7 +24,7 @@ export function newAssayState(assay) {
     standards[s.id] = [0, ...[...s.concentrations].sort((a, b) => a - b)].map(newStandard);
   }
   return {
-    series: assay.series[0].id,
+    series: assay.defaultSeries ?? assay.series[0].id,
     model: assay.defaultModel,
     stdReps: 2,
     sampleReps: 2,
@@ -46,7 +47,7 @@ export function exampleState(assay) {
 }
 
 export function load() {
-  const state = { tab: ASSAYS[0].id, assays: {} };
+  const state = { version: APP_VERSION, tab: ASSAYS[0].id, assays: {} };
   let saved = null;
   try {
     saved = JSON.parse(localStorage.getItem(KEY));
@@ -56,7 +57,9 @@ export function load() {
   for (const a of ASSAYS) {
     const fresh = newAssayState(a);
     const old = saved?.assays?.[a.id] && { ...fresh, ...saved.assays[a.id] };
-    state.assays[a.id] = isUsable(old, fresh) ? old : fresh;
+    // After an update, assays with nothing entered pick up the new defaults.
+    const outdated = saved?.version !== APP_VERSION;
+    state.assays[a.id] = isUsable(old, fresh) && (hasReadings(old) || !outdated) ? old : fresh;
   }
   if (ASSAYS.some((a) => a.id === saved?.tab)) state.tab = saved.tab;
   return state;

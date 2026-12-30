@@ -45,6 +45,7 @@ export const ASSAYS = [
     name: "Pierce Rapid Gold BCA Protein Assay",
     wavelength: 480,
     defaultModel: "linear",
+    defaultSeries: "dilution-free", // otherwise the first series
     fitNote:
       "The guide recommends a straight line. It can misread the lowest standards, so check the % of true column.",
     series: [

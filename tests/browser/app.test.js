@@ -130,6 +130,36 @@ test("entries saved by version 0.1.0 still load", async () => {
   await page.context().close();
 });
 
+test("Rapid Gold opens on Dilution-Free standards, also after an update", async () => {
+  const page = await open("Rapid Gold BCA");
+  const isDefault = async () =>
+    (await page.getByLabel("Dilution-Free").isChecked()) &&
+    (await cell(page, "standards", 7, "conc").inputValue()) === "10000";
+  assert.ok(await isDefault());
+  // A choice is remembered...
+  await page.getByLabel("Standard range").check();
+  await page.reload();
+  assert.ok(!(await isDefault()));
+  // ...but an empty tab saved by an older version takes the new default,
+  const age = () => page.evaluate(() => {
+    const key = "protein-assay-app:v1";
+    const s = JSON.parse(localStorage.getItem(key));
+    delete s.version;
+    localStorage.setItem(key, JSON.stringify(s));
+  });
+  await age();
+  await page.reload();
+  assert.ok(await isDefault());
+  // while one with readings is left alone.
+  await page.getByLabel("Standard range").check();
+  await cell(page, "standards", 0, "r0").fill("0.4");
+  await age();
+  await page.reload();
+  assert.ok(!(await isDefault()));
+  assert.equal(await cell(page, "standards", 0, "r0").inputValue(), "0.4");
+  await page.context().close();
+});
+
 test("readings in the wrong order are explained and can be fixed", async () => {
   const page = await open();
   await page.getByLabel("Dilution-Free").check();
