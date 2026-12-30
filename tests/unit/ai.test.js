@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyProposal, buildRequest, doubt, parseReply, readImage } from "../../js/ai.js";
 import { ASSAYS } from "../../js/assays.js";
+import { EXAMPLES } from "../../js/examples.js";
 import { exampleState, newAssayState } from "../../js/state.js";
 
 const gold = ASSAYS.find((a) => a.id === "rapid-gold");
@@ -73,6 +74,16 @@ test("parts missing from the image are kept", () => {
   const standardsOnly = applyProposal(state, gold, reply({ samples: [] }));
   assert.deepEqual(standardsOnly.samples, state.samples);
   assert.equal(standardsOnly.buffer.r[0], "0.5");
+});
+
+test("the prompt contains no real readings that could be copied", () => {
+  const values = Object.values(EXAMPLES).flatMap((e) => [...Object.values(e.standards), ...e.samples]).flat()
+    .filter((v) => v !== null && !Number.isInteger(v)).map(String);
+  assert.ok(values.length > 30);
+  for (const assay of ASSAYS) {
+    const prompt = buildRequest({ assay, seriesId: assay.series[0].id, image: "data:,x", instruction: "" }).messages[0].content;
+    assert.deepEqual(values.filter((v) => prompt.includes(v)), []);
+  }
 });
 
 test("a correction sends the values as edited on screen", () => {

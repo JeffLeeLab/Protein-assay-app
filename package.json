@@ -1,6 +1,6 @@
 {
   "name": "protein-assay-app",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Protein assay calculator that runs in the browser",
   "type": "module",
