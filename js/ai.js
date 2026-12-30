@@ -4,6 +4,7 @@
 import { parseNumber } from "./paste.js";
 import { MAX_REPLICATES, newBuffer, newSample, newStandard } from "./state.js";
 
+export const MAX_IMAGES = 6;
 export const API_URL = "https://api.deepseek.com/chat/completions";
 const MODEL = "deepseek-flash";
 const TIMEOUT_MS = 180_000;
@@ -22,25 +23,28 @@ const EXAMPLE = {
   comments: "YOUR COMMENTS",
 };
 
-const LAYOUT_RULES = `
-Two images are given. Image 1 holds the readings. Image 2 is the scientist's plate layout, showing which well holds which standard, sample or blank.
-- Take readings from image 1 only, and names, concentrations and dilutions from image 2.
-- Match them by well (row letter A to H, column number 1 to 12), never by the order in which things appear.
-- If either image has no well labels, assume both show the plate the same way round with A1 at the top left, and say so in comments.
-- If the two disagree, such as a reading in a well the layout leaves empty or a labelled well with no reading, say which wells in comments. Set "unsure_label": true on rows whose match is doubtful.
-- Wells that the layout marks as empty or unused are left out.
+const MANY_IMAGES_RULES = `
+Several images are given, numbered in the order sent. They can be in any order and of any kind: plate-reader output, a plate layout, handwritten notes, a sample list, or a mixture. First work out what each one shows, then combine them.
+- Take each reading only from an image that shows measured absorbances, and names, concentrations and dilutions from wherever they are given.
+- Match readings to labels by well (row letter A to H, column number 1 to 12) or by sample name, never by the order in which things appear.
+- If a plate has no well labels, assume it is the same way round as the others with A1 at the top left, and say so in comments.
+- If the same reading appears in more than one image, give it once. If the copies differ, use the clearer one and set "unsure": true.
+- Never combine readings from different plates, runs or wavelengths. Use the set that fits this assay's wavelength and the other images, and say in comments what you left out.
+- If images disagree, such as a reading in a well the layout leaves empty or a labelled well with no reading, say which wells in comments. Set "unsure_label": true on rows whose match is doubtful.
+- Leave out wells marked as empty or unused.
+- Start comments with what you took each image to be, such as "Image 1: plate layout. Image 2: readings." This is in addition to the one to three sentences.
 `;
 
-function systemPrompt(assay, seriesId, hasLayout) {
+function systemPrompt(assay, seriesId, several) {
   const list = (s) => [0, ...s.concentrations].join(", ");
   const now = assay.series.find((s) => s.id === seriesId);
   const others = assay.series.filter((s) => s !== now);
-  return `You transcribe protein assay absorbance readings from an image (a plate-reader screenshot or handwritten notes) into json. A scientist checks your work, so accuracy and honesty about doubt matter more than completeness.
+  return `You transcribe protein assay absorbance readings from images (such as plate-reader screenshots, handwritten notes or plate layouts) into json. A scientist checks your work, so accuracy and honesty about doubt matter more than completeness.
 
 Assay: ${assay.name}, read at ${assay.wavelength} nm.
 Standard concentrations in use (µg/mL, 0 is the blank): ${list(now)}.
 ${others.map((s) => `Alternative series "${s.label}": ${list(s)}.`).join("\n")}
-${hasLayout ? LAYOUT_RULES : ""}
+${several ? MANY_IMAGES_RULES : ""}
 Rules:
 - Copy every digit exactly as shown, including trailing zeros. Never calculate, round, average, correct or invent a reading.
 - If a character is unclear, give your best reading and set "unsure": true for it. If a reading cannot be read at all, use "value": "" and "unsure": true.
@@ -64,18 +68,19 @@ ${JSON.stringify(EXAMPLE)}`;
 
 /**
  * Chat messages for a first reading, or for a correction when `previous` is given.
- * `layout` is an optional second image showing what each well holds.
+ * `images` are data URLs in any order; the model works out what each one shows.
  */
-export function buildRequest({ assay, seriesId, image, layout, instruction, previous, change }) {
+export function buildRequest({ assay, seriesId, images, instruction, previous, change }) {
   const messages = [
-    { role: "system", content: systemPrompt(assay, seriesId, !!layout) },
+    { role: "system", content: systemPrompt(assay, seriesId, images.length > 1) },
     {
       role: "user",
       content: [
-        { type: "text", text: `Transcribe the readings${layout ? ", using the plate layout to say what each well holds" : " in this image"}.\n\nInstructions from the scientist: ${instruction.trim() || "none"}` },
-        ...(layout ? [{ type: "text", text: "Image 1, readings:" }] : []),
-        { type: "image_url", image_url: { url: image } },
-        ...(layout ? [{ type: "text", text: "Image 2, plate layout:" }, { type: "image_url", image_url: { url: layout } }] : []),
+        { type: "text", text: `Transcribe the readings in ${images.length > 1 ? `these ${images.length} images` : "this image"}.\n\nInstructions from the scientist: ${instruction.trim() || "none"}` },
+        ...images.flatMap((url, i) => [
+          ...(images.length > 1 ? [{ type: "text", text: `Image ${i + 1}:` }] : []),
+          { type: "image_url", image_url: { url } },
+        ]),
       ],
     },
   ];

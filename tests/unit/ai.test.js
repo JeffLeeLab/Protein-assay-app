@@ -81,32 +81,33 @@ test("the prompt contains no real readings that could be copied", () => {
     .filter((v) => v !== null && !Number.isInteger(v)).map(String);
   assert.ok(values.length > 30);
   for (const assay of ASSAYS) {
-    const prompt = buildRequest({ assay, seriesId: assay.series[0].id, image: "data:,x", instruction: "" }).messages[0].content;
+    const prompt = buildRequest({ assay, seriesId: assay.series[0].id, images: ["data:,x"], instruction: "" }).messages[0].content;
     assert.deepEqual(values.filter((v) => prompt.includes(v)), []);
   }
 });
 
-test("a plate layout is sent as a second, labelled image", () => {
-  const base = { assay: gold, seriesId: "dilution-free", image: "data:,one", instruction: "" };
+test("several images are sent numbered, with rules for combining them", () => {
+  const base = { assay: gold, seriesId: "dilution-free", images: ["data:,one"], instruction: "" };
   const parts = (r) => r.messages[1].content.map((c) => c.image_url?.url ?? c.text);
   const one = buildRequest(base);
-  assert.equal(parts(one).filter((t) => t.startsWith("data:")).length, 1);
-  assert.doesNotMatch(one.messages[0].content, /Image 2/);
-  const two = buildRequest({ ...base, layout: "data:,two" });
-  assert.deepEqual(parts(two).slice(1), ["Image 1, readings:", "data:,one", "Image 2, plate layout:", "data:,two"]);
-  assert.match(two.messages[0].content, /Match them by well/);
-  // A correction still sends both, and keeps the wells.
+  assert.deepEqual(parts(one).slice(1), ["data:,one"]);
+  assert.doesNotMatch(one.messages[0].content, /Several images/);
+  const images = ["data:,one", "data:,two", "data:,three"];
+  const many = buildRequest({ ...base, images });
+  assert.deepEqual(parts(many).slice(1), ["Image 1:", "data:,one", "Image 2:", "data:,two", "Image 3:", "data:,three"]);
+  assert.match(many.messages[0].content, /Never combine readings from different plates, runs or wavelengths/);
+  // A correction still sends them all, and keeps the wells.
   const previous = reply({ samples: [{ name: "WT", wells: "A3, A4", readings: ["1.0", "1.1"] }] });
   assert.equal(previous.samples[0].wells, "A3, A4");
-  const again = buildRequest({ ...base, layout: "data:,two", previous, change: "x" });
-  assert.equal(parts(again).filter((t) => t.startsWith("data:")).length, 2);
+  const again = buildRequest({ ...base, images, previous, change: "x" });
+  assert.equal(parts(again).filter((t) => t.startsWith("data:")).length, 3);
   assert.match(again.messages[2].content, /A3, A4/);
 });
 
 test("a correction sends the values as edited on screen", () => {
   const p = reply();
   p.samples[0].r[0] = "1.799";
-  const r = buildRequest({ assay: gold, seriesId: "dilution-free", image: "data:,x", instruction: "", previous: p, change: "swap them" });
+  const r = buildRequest({ assay: gold, seriesId: "dilution-free", images: ["data:,x"], instruction: "", previous: p, change: "swap them" });
   assert.equal(r.messages.length, 4);
   assert.match(r.messages[2].content, /1\.799/);
   assert.match(r.messages[3].content, /swap them/);
