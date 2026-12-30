@@ -2,37 +2,50 @@
 
 ## Project overview
 
-A protein assay calculator that runs entirely in the browser and is hosted on GitHub Pages. The user enters absorbance readings for standards and samples; the app fits a standard curve and reports sample concentrations.
+A protein assay calculator (BCA, Rapid Gold BCA, Pierce 660 nm) that runs entirely in the browser and is hosted on GitHub Pages. Plain HTML, CSS and JavaScript modules: no framework, no build step, no server.
 
-**Status: planned, not built.** No app code yet.
+- Agreed design and calculation rules: [docs/plans/v1.md](docs/plans/v1.md). Update it when a decision changes.
+- Assay values, blank handling and sources: [docs/references/assays.md](docs/references/assays.md).
+- Look and layout follow the lab's smFISH app (https://github.com/JeffLeeLab/smFISHProbeDesign). Do not copy its Styrene B font files: they are trial versions.
 
-## Requirements
+## Commands
 
-- Static hosting on GitHub Pages: no server, and readings never leave the browser.
-- One tab per assay along the top, starting with BCA, Rapid Gold BCA and Pierce 660 nm. Each tab links to the manufacturer's documentation.
-- One, two or three replicates for standards and for samples.
-- A choice of standard series: the standard range or Thermo Fisher Dilution-Free standards.
-- Standard curve plot with the fit and R².
-- Results table of sample concentrations. Names are editable and default to Sample 1, Sample 2, Sample 3, and so on.
-- Export as `.xlsx` with the plot embedded, or as CSV plus a PDF of the plot.
-- Layout and design follow the lab's smFISH app: https://github.com/JeffLeeLab/smFISHProbeDesign (`streamlit_app/`, theme in `streamlit_app/.streamlit/config.toml`). Do not copy its Styrene B font files: they are trial versions.
+```bash
+npm start              # serve on http://localhost:8000
+npm test               # calculation tests, no dependencies
+npm run test:browser   # Playwright tests of the page and downloads
+python tests/reference/make_reference.py   # regenerate SciPy reference fits (numpy, scipy)
+```
 
-## Assay reference
+## Layout
 
-Taken from search extracts of Thermo Fisher pages, not from the full manuals. **Check every value against the linked PDF before putting it in code.**
+| File | Purpose |
+|-|-|
+| `js/assays.js` | Assay definitions: wavelength, standard series, default fit, guide links |
+| `js/fit.js` | Linear, quadratic and 4PL fits, inversion, fallback to a simpler model |
+| `js/analysis.js` | Blank subtraction, concentrations, range flags, warnings, equation text |
+| `js/gel.js` | Gel loading volumes |
+| `js/paste.js` | Parsing typed and pasted cells |
+| `js/state.js` | Typed text per assay, saved in `localStorage` |
+| `js/chart.js` | Plot as a list of shapes, drawn as SVG or into a PDF |
+| `js/export.js` | Excel, CSV and PDF downloads |
+| `js/app.js` | Page layout and events |
+| `js/examples.js` | Lab data for "Load example" and the tests |
+| `vendor/` | ExcelJS and jsPDF, loaded only on download |
 
-| Assay | Wavelength | Dilution-Free standards (µg/mL) | Guide |
-|-|-|-|-|
-| BCA | 562 nm | 125, 250, 500, 750, 1000, 1500, 2000 | [MAN0011430](https://assets.thermofisher.com/TFS-Assets/LSG/manuals/MAN0011430_Pierce_BCA_Protein_Asy_UG.pdf), [Dilution-Free MAN0029423](https://assets.thermofisher.com/TFS-Assets/LSG/manuals/MAN0029423-BCAProteinWithDIlutionFreeBSA-UG.pdf) |
-| Rapid Gold BCA | 480 nm | 125, 250, 500, 1000, 2000, 5000, 10000 | [MAN0017135](https://assets.thermofisher.com/TFS-Assets/LSG/manuals/MAN0017135_PierceRapidGoldBCAProteinAssayKit_UG.pdf), [Dilution-Free MAN0029413](https://assets.thermofisher.com/TFS-Assets/LSG/manuals/MAN0029413-Pierce%20DilutionFree%20RapidGoldBCA-UG.pdf) |
-| Pierce 660 nm | 660 nm | To confirm | MAN0016386 (public link to confirm) |
+`fit.js`, `analysis.js`, `gel.js`, `paste.js`, `assays.js` and `examples.js` do not touch the page, so they can be tested in Node.
 
-## Calculation pitfalls
+## Rules
 
-- **R² does not show whether the low end of the curve is right.** Report the back-calculated concentration of each standard next to R².
-- **A quadratic can peak below the highest reading.** Above the peak there is no valid concentration: report none, and never clamp to the peak.
-- **Blank replicate cells are missing values, not zeros.** Samples with no readings get no result.
+- **R² does not show whether the low end of the curve is right.** Keep the read-back of each standard visible next to it.
+- **Never clamp to the peak of a quadratic.** Above the peak there is no valid concentration, so report none.
+- **Empty and excluded readings are missing, not zero.**
+- **Never fall back to another model silently.** The screen and every export must name the fit actually used.
+- **Sample names are untrusted text.** Use `textContent` or the escaping in `chart.js`, never `innerHTML`.
+- **Readings must not leave the browser.** The page's Content-Security-Policy blocks network requests; keep it that way.
+- Any change to `fit.js` must still match SciPy and both lab workbooks (`npm test`).
+- Bump `APP_VERSION` in `js/version.js` and `version` in `package.json` together. Exports carry the version.
 
-## Decisions
+## Adding an assay
 
-Static HTML and JavaScript with no build step. The agreed design, calculation rules and build order are in [docs/plans/v1.md](docs/plans/v1.md); read it before writing code, and update it when a decision changes.
+Add an entry to `ASSAYS` in `js/assays.js`, and optionally real data to `js/examples.js`. The tab, sidebar and exports follow from it. Check the values against the manufacturer's guide and record them in `docs/references/assays.md`.

@@ -75,24 +75,33 @@ export function analyse({ model, standards, samples }) {
     fitNotice: notice && (fit ? `${notice} Using ${MODELS[fit.model].label.toLowerCase()} instead.` : notice),
     standards: standardResults,
     samples: sampleResults,
-    warnings: fit ? curveWarnings(fit, standardResults, blankRow, range) : [],
+    notes: fit ? curveNotes(fit, blankRow) : [],
+    warnings: fit ? curveWarnings(fit, standardResults, range) : [],
   };
 }
 
-function curveWarnings(fit, standards, blankRow, range) {
+// Worth knowing, but nothing is wrong.
+function curveNotes(fit, blankRow) {
+  const out = [];
+  if (fit.plateauUndefined) {
+    out.push(
+      "These standards do not level off, so the 4PL plateau and EC50 are not measured values. Concentrations within the standard range are unaffected.",
+    );
+  }
+  if (blankRow.n === 0) {
+    out.push(
+      "No blank readings, so nothing was subtracted. Concentrations are still valid as long as standards and samples were read the same way.",
+    );
+  }
+  return out;
+}
+
+function curveWarnings(fit, standards, range) {
   const out = [];
   if (fit.r2 < LIMITS.r2) out.push(`R² is ${fit.r2.toFixed(4)}, below ${LIMITS.r2}. Check the standards.`);
-  if (blankRow.n === 0) {
-    out.push("No blank readings, so nothing was subtracted. This is right only if your readings are already blank-corrected.");
-  }
   if (fit.peak && fit.peak < range[1]) {
     out.push(
       `The quadratic peaks at ${Math.round(fit.peak)} µg/mL, below your highest standard, so readings near the top cannot be converted. Try 4PL.`,
-    );
-  }
-  if (fit.plateauUndefined) {
-    out.push(
-      "These standards do not level off, so the 4PL plateau (top) and EC50 are not measured values. Concentrations within the standard range are unaffected.",
     );
   }
   const bad = standards.filter(
@@ -129,5 +138,5 @@ export function equationText({ model, params: p }) {
   const plus = (v) => (v < 0 ? `- ${n(-v)}` : `+ ${n(v)}`);
   if (model === "linear") return `y = ${n(p.slope)}x ${plus(p.intercept)}`;
   if (model === "quadratic") return `y = ${n(p.a)}x² ${plus(p.b)}x ${plus(p.c)}`;
-  return `y = ${n(p.bottom)} + (${n(p.top)} - ${n(p.bottom)}) / (1 + (${n(p.ec50)} / x)^${n(p.hill)})`;
+  return `y = ${n(p.bottom)} + ${n(p.top - p.bottom)} / (1 + (${n(p.ec50)} / x)^${n(p.hill)})`;
 }

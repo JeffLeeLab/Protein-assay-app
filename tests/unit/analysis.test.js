@@ -118,9 +118,9 @@ test("warns about poor standards, missing blank and an undefined plateau", () =>
   assert.match(p660, /R² is 0\.98/);
   assert.match(p660, /peaks at/);
   assert.match(p660, /CV: .*750/);
-  const noBlank = analyse(fromExample("rapid-gold", "linear", { blank: false })).warnings.join("\n");
+  const noBlank = analyse(fromExample("rapid-gold", "linear", { blank: false })).notes.join("\n");
   assert.match(noBlank, /No blank/);
-  assert.match(analyse(fromExample("rapid-gold", "4pl")).warnings.join("\n"), /do not level off/);
+  assert.match(analyse(fromExample("rapid-gold", "4pl")).notes.join("\n"), /do not level off/);
 });
 
 test("nothing entered gives no curve and no errors", () => {
@@ -135,6 +135,15 @@ test("equations are readable", () => {
     equationText({ model: "quadratic", params: { a: -1.25e-7, b: 0.00048, c: 0.0182 } }),
     "y = -1.250e-7x² + 4.800e-4x + 0.0182",
   );
+});
+
+test("the 4PL equation gives the fitted value", () => {
+  const { fit } = analyse(fromExample("pierce-660", "4pl"));
+  const text = equationText(fit);
+  assert.doesNotMatch(text, /- -/);
+  const x = 1000;
+  const [, bottom, span, ec50, hill] = text.match(/^y = (\S+) \+ (\S+) \/ \(1 \+ \((\S+) \/ x\)\^(\S+)\)$/).map(Number);
+  near(bottom + span / (1 + (ec50 / x) ** hill), fit.predict(x), 1e-3);
 });
 
 test("gel loading volumes add up", () => {

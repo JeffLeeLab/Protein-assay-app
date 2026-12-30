@@ -214,7 +214,9 @@ export function fitWithFallback(requested, x, y) {
     notice ??=
       n < minPoints(requested)
         ? `${MODELS[requested].label} needs at least ${minPoints(requested)} different concentrations, including the blank; there are ${n}.`
-        : `${MODELS[requested].label} could not be fitted to these standards.`;
+        : !rises(x, y)
+          ? "Readings do not rise with concentration. Check that the readings are in the same order as the concentrations."
+          : `${MODELS[requested].label} could not be fitted to these standards.`;
   }
   return { fit: null, notice };
 }
