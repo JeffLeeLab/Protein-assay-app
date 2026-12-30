@@ -17,7 +17,7 @@ How blanks are handled, and where the standard values come from: [docs/reference
 
 ## Fill from image
 
-Reads a plate-reader screenshot or a photo of handwritten notes into the tables, using [DeepSeek](https://api-docs.deepseek.com/guides/vision/). You can add instructions, such as which columns are standards. Nothing is filled in until you have compared the values with the image and accepted them. Misread digits can look normal, so check every value. If your plate reader can export text or Excel, pasting is safer.
+Reads a plate-reader screenshot or a photo of handwritten notes into the tables, using [DeepSeek](https://api-docs.deepseek.com/guides/vision/). If the readings do not say what each well holds, add a second image of your 96-well layout; the two are matched by well. You can also add instructions, such as which columns are standards. Nothing is filled in until you have compared the values with the image and accepted them. Misread digits can look normal, so check every value. If your plate reader can export text or Excel, pasting is safer.
 
 **Setting up a lab.** One person creates a key at [platform.deepseek.com](https://platform.deepseek.com/api_keys), selects **Fill from image** and saves it, then selects **Key and lab link > Copy setup link**. Everyone else opens that link once per browser.
 

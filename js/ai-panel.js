@@ -13,12 +13,20 @@ const MAX_SIDE = 4096; // phones limit canvas size
  * @param {{assay, state, onAccept: (newState, summary: string) => void}} o
  */
 export function openImagePanel({ assay, state, onAccept }) {
-  let image = null; // canvas holding the full image
-  let crop = null; // { x, y, w, h } as fractions, or null
+  // image: canvas holding the full image. crop: { x, y, w, h } as fractions, or null.
+  const readings = {
+    id: "ai-file", title: "Readings", image: null, crop: null,
+    hint: "The plate-reader output, or your notes if they hold everything.",
+  };
+  const layout = {
+    id: "ai-layout", title: "Plate layout (optional)", image: null, crop: null,
+    hint: "Your 96-well plan, showing which wells hold which standards and samples.",
+  };
+  const slots = [readings, layout];
   let instruction = "";
   let change = "";
   let proposal = null;
-  let sent = null; // the exact image DeepSeek saw
+  let sent = []; // the exact images DeepSeek saw: readings, then any layout
   let error = null;
   let busy = null; // AbortController while waiting
   let editKey = false;
@@ -31,17 +39,10 @@ export function openImagePanel({ assay, state, onAccept }) {
       dialog.remove();
     },
     onpaste: (e) => {
-      const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
-      if (!file || !getKey() || busy) return;
-      e.preventDefault();
-      choose(file);
+      if (take(e.clipboardData.files)) e.preventDefault();
     },
     ondragover: (e) => e.preventDefault(),
-    ondrop: (e) => {
-      e.preventDefault();
-      const file = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/"));
-      if (file && getKey() && !busy) choose(file);
-    },
+    ondrop: (e) => drop(e),
   });
   document.body.append(dialog);
   render();
@@ -128,26 +129,16 @@ export function openImagePanel({ assay, state, onAccept }) {
 
   function privacy() {
     return h("p", { className: "muted small" },
-      "The image and your instructions are sent to DeepSeek, a company in China. Do not include patient details or anything confidential.");
+      "Your images and instructions are sent to DeepSeek, a company in China. Do not include patient details or anything confidential.");
   }
 
   // ---- Choose and crop ----
 
   function imageView() {
-    const file = h("input", {
-      type: "file", accept: "image/*", id: "ai-file", className: "visually-hidden",
-      onchange: () => file.files[0] && choose(file.files[0]),
-    });
-    const pick = h("label", { className: `btn as-button${image ? "" : " primary"}`, htmlFor: "ai-file" }, image ? "Choose another" : "Choose or take a photo");
     return [
-      h("div", { className: "row" }, file, pick,
-        image && h("button", { className: "btn", disabled: !!busy, onclick: rotate }, "Rotate"),
-        image && crop && h("button", { className: "btn", disabled: !!busy, onclick: () => { crop = null; render(); } }, "Remove crop"),
-        h("button", { className: "btn", disabled: !!busy, onclick: () => { editKey = true; error = null; render(); } }, "Key and lab link")),
-      image
-        ? h("p", { className: "muted small" }, "Drag across the image to crop it to the readings. Small, tightly cropped images are read more accurately.")
-        : h("p", { className: "muted small" }, "You can also paste a screenshot here (Ctrl+V or Cmd+V), or drop a file."),
-      image && cropper(),
+      h("p", { className: "muted small" },
+        "Choose a file, drop one, or paste a screenshot (Ctrl+V or Cmd+V). Drag across an image to crop it: small, tightly cropped images are read more accurately."),
+      h("div", { className: "ai-slots" }, slots.map(slotView)),
       h("div", {},
         h("label", { className: "label", htmlFor: "ai-instruction" }, "Instructions (optional)"),
         h("textarea", {
@@ -155,9 +146,60 @@ export function openImagePanel({ assay, state, onAccept }) {
           placeholder: "For example: columns 1 and 2 are standards in duplicate, highest at the top, blank in row H. Samples start in column 3. S3 was diluted 1 in 5.",
           oninput: (e) => (instruction = e.target.value),
         })),
-      actions("Read image", () => ask(), !image),
+      actions(layout.image ? "Read images" : "Read image", () => ask(), !readings.image),
+      !busy && h("div", { className: "row" },
+        readings.image && layout.image && h("button", {
+          className: "btn",
+          onclick: () => {
+            for (const key of ["image", "crop"]) [readings[key], layout[key]] = [layout[key], readings[key]];
+            render();
+          },
+        }, "Swap the two images"),
+        h("button", { className: "btn", onclick: () => { editKey = true; error = null; render(); } }, "Key and lab link")),
       privacy(),
     ].filter(Boolean);
+  }
+
+  function slotView(slot) {
+    const { image, crop, id } = slot;
+    const file = h("input", {
+      type: "file", accept: "image/*", id, className: "visually-hidden", disabled: !!busy,
+      onchange: () => file.files[0] && choose(file.files[0], slot),
+    });
+    const act = (label, run) => h("button", { className: "btn", disabled: !!busy, "aria-label": `${label}: ${slot.title}`, onclick: run }, label);
+    return h("div", {
+      className: "ai-slot",
+      ondrop: (e) => {
+        e.stopPropagation();
+        drop(e, slot);
+      },
+    },
+      h("strong", {}, slot.title),
+      h("p", { className: "muted small" }, slot.hint),
+      h("div", { className: "row" }, file,
+        h("label", { className: `btn as-button${image || slot === layout ? "" : " primary"}`, htmlFor: id }, image ? "Choose another" : "Choose or take a photo"),
+        image && act("Rotate", () => rotate(slot)),
+        image && crop && act("Remove crop", () => { slot.crop = null; render(); }),
+        image && act("Remove", () => { slot.image = slot.crop = null; render(); })),
+      image && cropper(slot));
+  }
+
+  /** Pasted and dropped images go to the first empty place unless one is given. */
+  function take(files, slot) {
+    const file = [...files].find((f) => f.type.startsWith("image/"));
+    if (!file || !getKey() || editKey || busy || proposal) return false;
+    const target = slot ?? slots.find((s) => !s.image);
+    if (target) choose(file, target);
+    else {
+      error = "Both images are already chosen. Remove one first.";
+      render();
+    }
+    return true;
+  }
+
+  function drop(e, slot) {
+    e.preventDefault();
+    take(e.dataTransfer.files, slot);
   }
 
   function actions(label, run, disabled) {
@@ -168,19 +210,18 @@ export function openImagePanel({ assay, state, onAccept }) {
       if (!seconds.isConnected && Date.now() - start > 1000) return clearInterval(timer);
       seconds.textContent = Math.round((Date.now() - start) / 1000);
     }, 1000);
-    return h("div", { className: "row", role: "status" }, h("span", {}, "Reading the image. This can take a minute. ", seconds, " s"),
+    return h("div", { className: "row", role: "status" }, h("span", {}, `Reading the ${layout.image ? "images" : "image"}. This can take a minute. `, seconds, " s"),
       h("button", { className: "btn", onclick: () => busy?.abort() }, "Cancel"));
   }
 
-  async function choose(file) {
+  async function choose(file, slot) {
     error = null;
     try {
       const bitmap = await createImageBitmap(file);
       const k = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-      image = draw(bitmap, 0, 0, bitmap.width, bitmap.height, k);
+      slot.image = draw(bitmap, 0, 0, bitmap.width, bitmap.height, k);
       bitmap.close();
-      crop = null;
-      proposal = null;
+      slot.crop = null;
     } catch {
       error = "That file could not be opened as an image. Try a PNG or JPEG.";
     }
@@ -199,7 +240,8 @@ export function openImagePanel({ assay, state, onAccept }) {
     return canvas;
   }
 
-  function rotate() {
+  function rotate(slot) {
+    const { image } = slot;
     const turned = document.createElement("canvas");
     turned.width = image.height;
     turned.height = image.width;
@@ -207,14 +249,16 @@ export function openImagePanel({ assay, state, onAccept }) {
     ctx.translate(turned.width, 0);
     ctx.rotate(Math.PI / 2);
     ctx.drawImage(image, 0, 0);
-    image = turned;
-    crop = null;
+    slot.image = turned;
+    slot.crop = null;
     render();
   }
 
-  function cropper() {
-    const box = h("div", { className: "crop-box", hidden: !crop });
+  function cropper(slot) {
+    const { image } = slot;
+    const box = h("div", { className: "crop-box", hidden: !slot.crop });
     const place = () => {
+      const { crop } = slot;
       box.hidden = !crop;
       if (!crop) return;
       for (const [side, v] of [["left", crop.x], ["top", crop.y], ["width", crop.w], ["height", crop.h]]) box.style[side] = `${v * 100}%`;
@@ -236,12 +280,12 @@ export function openImagePanel({ assay, state, onAccept }) {
     area.addEventListener("pointermove", (e) => {
       if (!from) return;
       const [x, y] = at(e);
-      crop = { x: Math.min(x, from[0]), y: Math.min(y, from[1]), w: Math.abs(x - from[0]), h: Math.abs(y - from[1]) };
+      slot.crop = { x: Math.min(x, from[0]), y: Math.min(y, from[1]), w: Math.abs(x - from[0]), h: Math.abs(y - from[1]) };
       place();
     });
     area.addEventListener("pointerup", () => {
       from = null;
-      if (crop && (crop.w < 0.03 || crop.h < 0.03)) crop = null; // a click, not a drag
+      if (slot.crop && (slot.crop.w < 0.03 || slot.crop.h < 0.03)) slot.crop = null; // a click, not a drag
       render();
     });
     return area;
@@ -252,17 +296,19 @@ export function openImagePanel({ assay, state, onAccept }) {
   async function ask(changeText) {
     error = null;
     if (!changeText) {
-      const c = crop ?? { x: 0, y: 0, w: 1, h: 1 };
-      const [w, hgt] = [c.w * image.width, c.h * image.height];
-      const k = Math.min(1, Math.sqrt(SEND_PIXELS / (w * hgt)));
-      sent = draw(image, c.x * image.width, c.y * image.height, w, hgt, k).toDataURL("image/jpeg", 0.92);
+      sent = slots.filter((s) => s.image).map(({ image, crop }) => {
+        const c = crop ?? { x: 0, y: 0, w: 1, h: 1 };
+        const [w, hgt] = [c.w * image.width, c.h * image.height];
+        const k = Math.min(1, Math.sqrt(SEND_PIXELS / (w * hgt)));
+        return draw(image, c.x * image.width, c.y * image.height, w, hgt, k).toDataURL("image/jpeg", 0.92);
+      });
     }
     busy = new AbortController();
     const { signal } = busy;
     render();
     try {
       const request = buildRequest({
-        assay, seriesId: state.series, image: sent, instruction,
+        assay, seriesId: state.series, image: sent[0], layout: sent[1], instruction,
         previous: changeText ? proposal : null, change: changeText,
       });
       const reply = await readImage(getKey(), request, { signal });
@@ -311,7 +357,7 @@ export function openImagePanel({ assay, state, onAccept }) {
       mark(false);
       return td;
     };
-    const readings = (row, n, label) =>
+    const cells = (row, n, label) =>
       Array.from({ length: n }, (_, i) => {
         const td = cell(row, () => row.r[i], (v) => { row.r[i] = v; row.unsure[i] = false; }, `${label}, replicate ${i + 1}`, () => doubt(row.r[i], row.unsure[i]));
         if (row.x[i]) td.classList.add("excluded");
@@ -335,26 +381,31 @@ export function openImagePanel({ assay, state, onAccept }) {
     const { standards, samples, buffer } = proposal;
     const nStd = replicates(standards);
     const nSam = replicates([...samples, ...(buffer ? [buffer] : [])]);
+    // Shown so that each row can be checked against the plate layout.
+    const hasWells = [...standards, ...samples, buffer].some((row) => row?.wells);
+    const wells = (row) => hasWells && h("td", { className: "small wells" }, row.wells);
+    const wellHead = hasWells ? ["Wells"] : [];
     const reps = (n) => Array.from({ length: n }, (_, i) => `Rep ${i + 1}`);
     const isConc = (v) => (parseNumber(v) >= 0 && parseNumber(v) !== null ? null : "Enter a concentration, or this row is not used");
     const isDilution = (v) => (parseNumber(v) > 0 ? null : "Enter a dilution factor");
 
     return [
       h("div", { className: "ai-review" },
-        h("a", { href: sent, target: "_blank", className: "ai-image", onclick: (e) => { e.preventDefault(); e.currentTarget.classList.toggle("zoomed"); }, title: "Click to zoom" },
-          h("img", { src: sent, alt: "The image that was read" })),
+        h("div", { className: `ai-images${sent.length > 1 ? " two" : ""}` }, sent.map((src, i) =>
+          h("a", { href: src, className: "ai-image", onclick: (e) => { e.preventDefault(); e.currentTarget.classList.toggle("zoomed"); }, title: "Click to zoom" },
+            h("img", { src, alt: i ? "The plate layout" : "The readings" })))),
         h("div", { className: "stack ai-values" },
           [proposal.comments && `DeepSeek says: ${proposal.comments}`, ...proposal.problems].filter(Boolean).map((t) => h("p", { className: "info small" }, t)),
           count,
           standards.length > 0 && h("strong", {}, "Standards"),
-          standards.length > 0 && table(["BSA (µg/mL)", ...reps(nStd), ""], standards.map((s, i) =>
-            h("tr", {}, labelCell(s, "conc", `Standard ${i + 1}, concentration`, isConc), readings(s, nStd, `Standard ${i + 1}`), remove(standards, i)))),
+          standards.length > 0 && table(["BSA (µg/mL)", ...wellHead, ...reps(nStd), ""], standards.map((s, i) =>
+            h("tr", {}, labelCell(s, "conc", `Standard ${i + 1}, concentration`, isConc), wells(s), cells(s, nStd, `Standard ${i + 1}`), remove(standards, i)))),
           (samples.length > 0 || buffer) && h("strong", {}, "Samples"),
-          (samples.length > 0 || buffer) && table(["Sample", ...reps(nSam), "Dilution", ""], [
-            ...(buffer ? [h("tr", {}, h("td", {}, "Sample buffer blank"), readings(buffer, nSam, "Sample buffer blank"), h("td", { colSpan: 2 }))] : []),
+          (samples.length > 0 || buffer) && table(["Sample", ...wellHead, ...reps(nSam), "Dilution", ""], [
+            ...(buffer ? [h("tr", {}, h("td", {}, "Sample buffer blank"), wells(buffer), cells(buffer, nSam, "Sample buffer blank"), h("td", { colSpan: 2 }))] : []),
             ...samples.map((s, i) =>
               h("tr", {},
-                labelCell(s, "name", `Sample ${i + 1}, name`, () => null), readings(s, nSam, `Sample ${i + 1}`),
+                labelCell(s, "name", `Sample ${i + 1}, name`, () => null), wells(s), cells(s, nSam, `Sample ${i + 1}`),
                 cell(s, () => s.df, (v) => (s.df = v), `Sample ${i + 1}, dilution`, () => isDilution(s.df)), remove(samples, i))),
           ]))),
       h("div", {},

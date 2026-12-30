@@ -86,6 +86,23 @@ test("the prompt contains no real readings that could be copied", () => {
   }
 });
 
+test("a plate layout is sent as a second, labelled image", () => {
+  const base = { assay: gold, seriesId: "dilution-free", image: "data:,one", instruction: "" };
+  const parts = (r) => r.messages[1].content.map((c) => c.image_url?.url ?? c.text);
+  const one = buildRequest(base);
+  assert.equal(parts(one).filter((t) => t.startsWith("data:")).length, 1);
+  assert.doesNotMatch(one.messages[0].content, /Image 2/);
+  const two = buildRequest({ ...base, layout: "data:,two" });
+  assert.deepEqual(parts(two).slice(1), ["Image 1, readings:", "data:,one", "Image 2, plate layout:", "data:,two"]);
+  assert.match(two.messages[0].content, /Match them by well/);
+  // A correction still sends both, and keeps the wells.
+  const previous = reply({ samples: [{ name: "WT", wells: "A3, A4", readings: ["1.0", "1.1"] }] });
+  assert.equal(previous.samples[0].wells, "A3, A4");
+  const again = buildRequest({ ...base, layout: "data:,two", previous, change: "x" });
+  assert.equal(parts(again).filter((t) => t.startsWith("data:")).length, 2);
+  assert.match(again.messages[2].content, /A3, A4/);
+});
+
 test("a correction sends the values as edited on screen", () => {
   const p = reply();
   p.samples[0].r[0] = "1.799";

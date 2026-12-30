@@ -163,7 +163,7 @@ function sidebar() {
       h("ul", { className: "small" }, a.docs.map((d) =>
         h("li", {}, h("a", { href: d.url, target: "_blank", rel: "noopener" }, `${d.label} (PDF)`))))),
     h("p", { className: "muted small" },
-      "Readings stay in this browser and are remembered until you clear them. The one exception is Fill from image, which sends that image to DeepSeek. On a shared computer, clear your readings when you finish."));
+      "Readings stay in this browser and are remembered until you clear them. The one exception is Fill from image, which sends the images you choose to DeepSeek. On a shared computer, clear your readings when you finish."));
 }
 
 // ---- Entry tables ----

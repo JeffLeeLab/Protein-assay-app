@@ -61,7 +61,7 @@ test("setup link saves the key once and hides it from the address bar", async ()
   assert.equal(new URL(page.url()).hash, "");
   await page.reload();
   await page.getByRole("button", { name: "Fill from image" }).click();
-  await page.getByText("Choose or take a photo").waitFor(); // no key box
+  await page.getByText("Choose or take a photo").first().waitFor(); // no key box
   await page.getByRole("button", { name: "Key and lab link" }).click();
   await page.getByRole("button", { name: "Copy setup link" }).click();
   assert.equal(await page.getByLabel("Lab setup link").inputValue(), `${app.base}#key=${KEY}`);
@@ -149,6 +149,51 @@ test("cropping, rotating and asking again", async () => {
   await page.getByRole("button", { name: "Rotate" }).click();
   const turned = await page.locator(".cropper canvas").evaluate((c) => [c.width, c.height]);
   assert.deepEqual(turned, [2000, 3000]);
+  await page.context().close();
+});
+
+test("readings and plate layout as two images", async () => {
+  const page = await app.open("Rapid Gold BCA", `#key=${KEY}`);
+  const withWells = { ...REPLY, samples: [{ name: "WT", wells: "A3, A4", dilution: 5, readings: [{ value: "1.702" }, { value: "1.812" }] }] };
+  const requests = await fake(page, () => ({ body: withWells }));
+  await page.getByRole("button", { name: "Fill from image" }).click();
+  const solid = (w, h) => page.evaluate(([w, h]) => {
+    const c = Object.assign(document.createElement("canvas"), { width: w, height: h });
+    c.getContext("2d").fillRect(0, 0, w, h);
+    return c.toDataURL("image/png").split(",")[1];
+  }, [w, h]);
+  const pasteImage = async (w, h) => page.locator("dialog").evaluate((el, b64) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], "p.png", { type: "image/png" }));
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, await solid(w, h));
+  // Pasting fills the readings first, then the layout, then refuses.
+  await pasteImage(400, 300);
+  await page.locator(".cropper").nth(0).waitFor();
+  await pasteImage(500, 200);
+  await page.locator(".cropper").nth(1).waitFor();
+  await pasteImage(100, 100);
+  await page.getByText("Both images are already chosen").waitFor();
+  await page.getByRole("button", { name: "Swap the two images" }).click();
+  await page.getByRole("button", { name: "Rotate: Plate layout" }).click();
+  await page.getByRole("button", { name: "Read images" }).click();
+  await page.getByText("A3, A4").waitFor();
+  const images = requests[0].body.messages[1].content.filter((c) => c.type === "image_url").map((c) => c.image_url.url);
+  assert.deepEqual([await sentSize(page, images[0]), await sentSize(page, images[1])], [[500, 200], [300, 400]]);
+  assert.equal(await page.locator(".ai-image").count(), 2);
+  await page.getByRole("button", { name: "Use these values" }).click();
+  assert.equal(await app.cell(page, "samples", 0, "name").inputValue(), "WT");
+  await page.context().close();
+});
+
+test("a layout alone cannot be read", async () => {
+  const page = await app.open("Rapid Gold BCA", `#key=${KEY}`);
+  await page.getByRole("button", { name: "Fill from image" }).click();
+  await page.locator("#ai-layout").setInputFiles({ name: "p.png", mimeType: "image/png", buffer: Buffer.from(await picture(page), "base64") });
+  await page.locator(".cropper").waitFor();
+  assert.ok(await page.getByRole("button", { name: "Read images" }).isDisabled());
+  await page.getByRole("button", { name: "Remove: Plate layout" }).click();
+  assert.equal(await page.locator(".cropper").count(), 0);
   await page.context().close();
 });
 
