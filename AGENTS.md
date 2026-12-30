@@ -4,7 +4,7 @@
 
 A protein assay calculator that runs entirely in the browser and is hosted on GitHub Pages. The user enters absorbance readings for standards and samples; the app fits a standard curve and reports sample concentrations.
 
-**Status: planning.** No app code yet. Record decisions here as they are made, and do not treat anything under "Open decisions" as settled.
+**Status: planned, not built.** No app code yet.
 
 ## Requirements
 
@@ -15,7 +15,7 @@ A protein assay calculator that runs entirely in the browser and is hosted on Gi
 - Standard curve plot with the fit and R².
 - Results table of sample concentrations. Names are editable and default to Sample 1, Sample 2, Sample 3, and so on.
 - Export as `.xlsx` with the plot embedded, or as CSV plus a PDF of the plot.
-- Layout and design follow the lab's smFISH app: https://github.com/JeffLeeLab/smFISHProbeDesign (`streamlit_app/`, theme in `streamlit_app/.streamlit/config.toml`).
+- Layout and design follow the lab's smFISH app: https://github.com/JeffLeeLab/smFISHProbeDesign (`streamlit_app/`, theme in `streamlit_app/.streamlit/config.toml`). Do not copy its Styrene B font files: they are trial versions.
 
 ## Assay reference
 
@@ -33,6 +33,6 @@ Taken from search extracts of Thermo Fisher pages, not from the full manuals. **
 - **A quadratic can peak below the highest reading.** Above the peak there is no valid concentration: report none, and never clamp to the peak.
 - **Blank replicate cells are missing values, not zeros.** Samples with no readings get no result.
 
-## Open decisions
+## Decisions
 
-Framework, default fit model, assays in the first release, export contents, blank handling, data entry method, and font licensing.
+Static HTML and JavaScript with no build step. The agreed design, calculation rules and build order are in [docs/plans/v1.md](docs/plans/v1.md); read it before writing code, and update it when a decision changes.
