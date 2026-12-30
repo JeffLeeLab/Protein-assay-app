@@ -14,6 +14,9 @@ const three = (v) => Array.from({ length: MAX_REPLICATES }, (_, i) => (Array.isA
 export const newStandard = (conc = "") => ({ conc: String(conc), r: three(""), x: three(false) });
 export const newSample = () => ({ name: "", r: three(""), x: three(false), df: "1" });
 
+/** Optional blank in the samples' own buffer. */
+const newBuffer = () => ({ r: three(""), x: three(false) });
+
 export function newAssayState(assay) {
   const standards = {};
   for (const s of assay.series) {
@@ -26,6 +29,7 @@ export function newAssayState(assay) {
     sampleReps: 2,
     standards,
     samples: Array.from({ length: DEFAULT_SAMPLES }, newSample),
+    buffer: newBuffer(),
     gel: { targetUg: "20", finalUl: "20", strength: 4 },
   };
 }
@@ -51,7 +55,7 @@ export function load() {
   }
   for (const a of ASSAYS) {
     const fresh = newAssayState(a);
-    const old = saved?.assays?.[a.id];
+    const old = saved?.assays?.[a.id] && { ...fresh, ...saved.assays[a.id] };
     state.assays[a.id] = isUsable(old, fresh) ? old : fresh;
   }
   if (ASSAYS.some((a) => a.id === saved?.tab)) state.tab = saved.tab;
@@ -63,7 +67,7 @@ function isUsable(s, fresh) {
   return !!s && ["linear", "quadratic", "4pl"].includes(s.model) &&
     [1, 2, 3].includes(s.stdReps) && [1, 2, 3].includes(s.sampleReps) && !!s.gel &&
     Object.keys(fresh.standards).every((k) => Array.isArray(s.standards?.[k]) && s.standards[k].every(row)) &&
-    s.series in fresh.standards && Array.isArray(s.samples) && s.samples.every(row);
+    s.series in fresh.standards && Array.isArray(s.samples) && s.samples.every(row) && row(s.buffer);
 }
 
 /** Returns false when the browser refuses storage. */
@@ -79,7 +83,7 @@ export function save(state) {
 export const sampleName = (sample, i) => sample.name.trim() || `Sample ${i + 1}`;
 
 export const hasReadings = (s) =>
-  [...Object.values(s.standards).flat(), ...s.samples].some((row) => row.r.some((v) => v.trim() !== ""));
+  [...Object.values(s.standards).flat(), ...s.samples, s.buffer].some((row) => row.r.some((v) => v.trim() !== ""));
 
 /** Convert typed text to the numbers analyse() expects. Unreadable cells count as missing. */
 export function toInput(s) {
@@ -100,5 +104,9 @@ export function toInput(s) {
     excluded: row.x.slice(0, s.sampleReps),
     dilution: number(row.df),
   }));
-  return { input: { model: s.model, standards, samples }, invalid };
+  const sampleBlank = {
+    readings: s.buffer.r.slice(0, s.sampleReps).map(number),
+    excluded: s.buffer.x.slice(0, s.sampleReps),
+  };
+  return { input: { model: s.model, standards, samples, sampleBlank }, invalid };
 }

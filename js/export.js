@@ -34,7 +34,9 @@ export function metadata(r) {
     ["Fit", MODELS[fit.model].label],
     ["Equation", equationText(fit)],
     ["R²", fit.r2],
-    ["Blank subtracted", r.result.blank === null ? "None entered" : r.result.blank],
+    ["Blank subtracted from standards", r.result.blank ?? "None entered"],
+    ["Blank subtracted from samples", r.result.bufferBlank ?? r.result.blank ?? "None entered"],
+    ["Sample blank type", r.result.bufferBlank !== null ? "Sample buffer blank" : r.result.blank !== null ? "Same as standards" : "None"],
     ["Range of standards (µg/mL)", r.result.range.join(" to ")],
     ...(r.result.fitNotice ? [["Note", r.result.fitNotice]] : []),
     ...r.result.notes.map((n) => ["Note", n]),
@@ -166,6 +168,7 @@ export async function downloadXlsx(r) {
   const reps = Math.max(r.reps.standards, r.reps.samples);
   const readings = [
     ...r.input.standards.map((s) => ({ ...s, label: s.conc === 0 ? "Blank" : `${s.conc} µg/mL standard`, dilution: null })),
+    { ...r.input.sampleBlank, label: "Sample buffer blank", dilution: null },
     ...r.input.samples.map((s) => ({ ...s, label: s.name })),
   ].filter((s) => s.readings.some((v) => v !== null));
   table(raw, [

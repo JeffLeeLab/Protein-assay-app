@@ -66,6 +66,40 @@ test("subtracting the blank does not change concentrations", () => {
   }
 });
 
+test("a sample buffer blank corrects colour from the sample buffer", () => {
+  for (const [id, model] of [["rapid-gold", "linear"], ["pierce-660", "4pl"]]) {
+    const plain = fromExample(id, model);
+    const coloured = structuredClone(plain);
+    const blank = EXAMPLES[id].standards[0];
+    for (const s of coloured.samples) s.readings = s.readings.map((v) => v + 0.1);
+    coloured.sampleBlank = { readings: blank.map((v) => v + 0.1) };
+    const a = analyse(plain);
+    const b = analyse(coloured);
+    a.samples.forEach((s, i) =>
+      s.conc === null ? assert.equal(b.samples[i].conc, null) : near(b.samples[i].conc, s.conc, 1e-6));
+    assert.deepEqual(b.standards, a.standards); // standards are untouched
+    assert.deepEqual(b.fit.params, a.fit.params);
+    assert.match(b.notes.join(), /sample buffer blank/);
+  }
+});
+
+test("a sample buffer blank is refused without a standards blank", () => {
+  const input = fromExample("rapid-gold", "linear", { blank: false });
+  const without = analyse(input).samples;
+  const r = analyse({ ...input, sampleBlank: { readings: [0.5, 0.5] } });
+  assert.deepEqual(r.samples, without);
+  assert.equal(r.bufferBlank, null);
+  assert.match(r.warnings.join(), /not being used/);
+});
+
+test("an empty or excluded sample buffer blank changes nothing", () => {
+  const input = fromExample("rapid-gold", "linear");
+  const plain = analyse(input).samples;
+  for (const sampleBlank of [{ readings: [null, null] }, { readings: [0.9, null], excluded: [true, false] }]) {
+    assert.deepEqual(analyse({ ...input, sampleBlank }).samples, plain);
+  }
+});
+
 test("4PL reads the lowest Rapid Gold standard back better than a straight line", () => {
   const low = (model) =>
     analyse(fromExample("rapid-gold", model)).standards.find((s) => s.conc === 125).recovery;

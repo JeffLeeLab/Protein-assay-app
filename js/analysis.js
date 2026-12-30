@@ -22,8 +22,11 @@ export function summarise(readings, excluded = []) {
  * @param {{conc:number|null, readings:(number|null)[], excluded?:boolean[]}[]} input.standards
  *        A concentration of 0 is the blank.
  * @param {{name:string, readings:(number|null)[], excluded?:boolean[], dilution:number|null}[]} input.samples
+ * @param {{readings:(number|null)[], excluded?:boolean[]}} [input.sampleBlank]
+ *        Optional blank in the samples' own buffer. Subtracted from samples only,
+ *        in place of the standards' blank.
  */
-export function analyse({ model, standards, samples }) {
+export function analyse({ model, standards, samples, sampleBlank }) {
   const rows = standards.map((s) => ({ conc: s.conc, ...summarise(s.readings, s.excluded) }));
 
   const blankRow = summarise(
@@ -32,6 +35,13 @@ export function analyse({ model, standards, samples }) {
   );
   const blank = blankRow.mean;
   const net = (mean) => (mean === null ? null : mean - (blank ?? 0));
+
+  // Without a standards blank the curve still contains the reagent's own colour,
+  // so removing it from the samples alone would make them read far too low.
+  const bufferRow = summarise(sampleBlank?.readings ?? [], sampleBlank?.excluded);
+  const bufferIgnored = bufferRow.n > 0 && blank === null;
+  const bufferBlank = bufferIgnored ? null : bufferRow.mean;
+  const sampleNet = (mean) => (mean === null ? null : mean - (bufferBlank ?? blank ?? 0));
 
   const used = rows.filter((r) => r.n > 0 && Number.isFinite(r.conc) && r.conc >= 0);
   const { fit, notice } = fitWithFallback(
@@ -56,7 +66,7 @@ export function analyse({ model, standards, samples }) {
     const stats = summarise(s.readings, s.excluded);
     const out = {
       name: s.name, dilution: s.dilution, ...stats,
-      net: net(stats.mean), assayConc: null, conc: null, status: "empty",
+      net: sampleNet(stats.mean), assayConc: null, conc: null, status: "empty",
     };
     if (stats.n === 0) return out;
     if (!fit) return { ...out, status: "no-curve" };
@@ -70,19 +80,24 @@ export function analyse({ model, standards, samples }) {
   });
 
   return {
-    fit, blank, range,
+    fit, blank, bufferBlank, range,
     requestedModel: model,
     fitNotice: notice && (fit ? `${notice} Using ${MODELS[fit.model].label.toLowerCase()} instead.` : notice),
     standards: standardResults,
     samples: sampleResults,
-    notes: fit ? curveNotes(fit, blankRow) : [],
-    warnings: fit ? curveWarnings(fit, standardResults, range) : [],
+    notes: fit ? curveNotes(fit, blankRow, bufferBlank) : [],
+    warnings: fit ? [...bufferWarnings(bufferRow, bufferIgnored), ...curveWarnings(fit, standardResults, range)] : [],
   };
 }
 
 // Worth knowing, but nothing is wrong.
-function curveNotes(fit, blankRow) {
+function curveNotes(fit, blankRow, bufferBlank) {
   const out = [];
+  if (bufferBlank !== null) {
+    out.push(
+      `Samples have the sample buffer blank (${bufferBlank.toFixed(3)}) subtracted; standards have their own blank (${blankRow.mean.toFixed(3)}) subtracted.`,
+    );
+  }
   if (fit.plateauUndefined) {
     out.push(
       "These standards do not level off, so the 4PL plateau and EC50 are not measured values. Concentrations within the standard range are unaffected.",
@@ -93,6 +108,15 @@ function curveNotes(fit, blankRow) {
       "No blank readings, so nothing was subtracted. Concentrations are still valid as long as standards and samples were read the same way.",
     );
   }
+  return out;
+}
+
+function bufferWarnings(row, ignored) {
+  const out = [];
+  if (ignored) {
+    out.push("The sample buffer blank is not being used: it also needs a blank (0 µg/mL) among the standards.");
+  }
+  if (row.cv > LIMITS.cv) out.push(`Sample buffer blank replicates differ by more than ${LIMITS.cv}% CV.`);
   return out;
 }
 

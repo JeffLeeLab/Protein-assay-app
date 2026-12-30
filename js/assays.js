@@ -44,9 +44,9 @@ export const ASSAYS = [
     tab: "Rapid Gold BCA",
     name: "Pierce Rapid Gold BCA Protein Assay",
     wavelength: 480,
-    defaultModel: "4pl",
+    defaultModel: "linear",
     fitNote:
-      "The guide says a straight line is very accurate, but it can misread the lowest standards. Check the read-back column.",
+      "The guide recommends a straight line. It can misread the lowest standards, so check the % of true column.",
     series: [
       {
         id: "standard",

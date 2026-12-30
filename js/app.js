@@ -23,7 +23,11 @@ let ui = {}; // elements that refresh() updates
 const assay = () => assayById(state.tab);
 const current = () => state.assays[state.tab];
 const series = () => assay().series.find((s) => s.id === current().series);
-const rowsOf = (table) => (table === "standards" ? current().standards[current().series] : current().samples);
+// "buffer" is the single optional row at the top of the samples table.
+const rowsOf = (table) => {
+  if (table === "standards") return current().standards[current().series];
+  return table === "buffer" ? [current().buffer] : current().samples;
+};
 const repsOf = (table) => (table === "standards" ? current().stdReps : current().sampleReps);
 
 // ---- Small DOM helper. Text always goes in as text, never as HTML. ----
@@ -102,6 +106,8 @@ function render() {
       h("h2", {}, "Samples"),
       h("p", { className: "muted small" },
         "Dilution factor: enter 5 if the sample was diluted 1 in 5 before the assay. Use × on a reading, or Alt+X, to leave it out; use it again to bring it back."),
+      h("p", { className: "muted small" },
+        "Sample buffer blank: fill this in only if your sample buffer differs from the standards' diluent. It is subtracted from samples in place of the standards' blank. Dilute the buffer the same way as the samples."),
       ui.samples,
       h("div", { className: "row" },
         h("button", { className: "btn", onclick: () => addRow("samples") }, "Add sample"),
@@ -177,6 +183,7 @@ const HEADERS = { conc: "BSA (µg/mL)", name: "Sample", df: "Dilution factor" };
 
 function columnsOf(table) {
   const reps = Array.from({ length: repsOf(table) }, (_, i) => `r${i}`);
+  if (table === "buffer") return reps;
   return table === "standards" ? ["conc", ...reps] : ["name", ...reps, "df"];
 }
 
@@ -193,7 +200,7 @@ function drawTable(table) {
         cols.map((c) => h("th", { scope: "col" }, HEADERS[c] ?? `Rep ${Number(c[1]) + 1}`)),
         calc.map(([label]) => h("th", { scope: "col", className: "num" }, label)),
         h("th", { className: "tight", "aria-label": "Remove" }))),
-      h("tbody", {}, rowsOf(table).map((row, i) =>
+      h("tbody", {}, table === "samples" && bufferRow(), rowsOf(table).map((row, i) =>
         h("tr", {},
           cols.map((c) => inputCell(table, row, i, c)),
           calc.map(([, key]) => h("td", { className: "num calc", dataset: { out: `${key}-${i}` } })),
@@ -210,6 +217,12 @@ function drawTable(table) {
   );
 }
 
+const bufferRow = () =>
+  h("tr", { className: "buffer" },
+    h("th", { scope: "row" }, "Sample buffer blank (optional)"),
+    columnsOf("buffer").map((c) => inputCell("buffer", current().buffer, 0, c)),
+    h("td", { colSpan: 2 }));
+
 const getCell = (row, col) => (col[0] === "r" && col.length === 2 ? row.r[col[1]] : row[col]);
 function setCell(row, col, value) {
   if (col[0] === "r" && col.length === 2) row.r[col[1]] = value;
@@ -218,7 +231,11 @@ function setCell(row, col, value) {
 
 function inputCell(table, row, i, col) {
   const reading = col[0] === "r" && col.length === 2;
-  const what = table === "standards" ? `Standard ${row.conc || i + 1}` : sampleName(row, i);
+  const what = {
+    standards: () => `Standard ${row.conc || i + 1}`,
+    samples: () => sampleName(row, i),
+    buffer: () => "Sample buffer blank",
+  }[table]();
   const td = h("td", { className: `cell${reading ? " reading" : ""}${col === "name" ? " name" : ""}` });
   const input = h("input", {
     type: "text",
@@ -283,7 +300,9 @@ function onCellKey(e) {
   const step = { Enter: e.shiftKey ? -1 : 1, ArrowDown: 1, ArrowUp: -1 }[e.key];
   if (!step) return;
   e.preventDefault();
-  const next = cellAt(table, Number(row) + step, col);
+  let next = cellAt(table, Number(row) + step, col);
+  if (!next && table === "buffer" && step > 0) next = cellAt("samples", 0, col);
+  if (!next && table === "samples" && step < 0) next = cellAt("buffer", 0, col);
   next?.focus();
   next?.select();
 }
@@ -293,6 +312,10 @@ function onCellPaste(e) {
   if (grid.length === 1 && grid[0].length === 1) return; // one value: paste as normal
   e.preventDefault();
   const { table, row, col } = e.target.dataset;
+  if (table === "buffer" && grid.length > 1) {
+    say("Nothing was pasted: the sample buffer blank is a single row. Paste samples into the rows below it.");
+    return;
+  }
   const cols = columnsOf(table);
   const start = cols.indexOf(col);
   // Readings must never spill into the dilution column, so it is pasted on its own.
@@ -316,7 +339,7 @@ function onCellPaste(e) {
     });
   });
   say(null);
-  drawTable(table);
+  drawTable(table === "buffer" ? "samples" : table);
   refresh();
   cellAt(table, row, col)?.focus();
 }

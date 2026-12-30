@@ -135,6 +135,8 @@ td.cell input::placeholder { color: var(--muted); opacity: 1; }
 td.reading input { padding-right: 28px; }
 td.excluded input { text-decoration: line-through; color: #8a8676; background: repeating-linear-gradient(135deg, transparent 0 5px, #e9e7de 5px 6px); }
 td.invalid input { background: var(--warn-bg); color: var(--warn-text); }
+tr.buffer th { font-size: 13px; padding: 0 10px; border-top: 1px solid var(--border); vertical-align: middle; }
+tr.buffer td { background: var(--bg); }
 td.cell .tag { position: absolute; right: 8px; top: 8px; font-size: 12px; color: var(--muted); pointer-events: none; }
 .toggle, .remove { border: 0; background: none; color: #8a8676; padding: 0; width: 26px; height: 35px; line-height: 1; }
 .toggle { position: absolute; right: 0; top: 0; }

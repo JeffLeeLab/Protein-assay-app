@@ -60,7 +60,7 @@ test("example gives a curve, results and saved entries", async () => {
   const rows = await results(page);
   assert.equal(rows.length, 9); // Sample 5 is empty
   assert.equal(rows[0][0], "Sample 1");
-  assert.match(rows[0][5], /^2,49\d$/);
+  assert.equal(rows[0][5], "2,609"); // linear is the Rapid Gold default
   assert.doesNotMatch(await page.locator("#content").innerText(), /\b(false|undefined|null|NaN)\b/);
   await cell(page, "samples", 0, "name").fill("WT <b>brain</b>");
   assert.equal((await results(page))[0][0], "WT <b>brain</b>");
@@ -94,6 +94,39 @@ test("paste fills blocks, adds rows, and never spills into dilution", async () =
   await page.getByRole("group", { name: "Replicates: samples" }).getByLabel("3").check();
   await paste(cell(page, "samples", 0, "r0"), "0.4\t0.5\t0.6");
   assert.equal(await cell(page, "samples", 0, "r2").inputValue(), "0.6");
+  await page.context().close();
+});
+
+test("sample buffer blank changes samples only, and is saved", async () => {
+  const page = await open("Rapid Gold BCA");
+  await page.getByRole("button", { name: "Load example" }).click();
+  const readBack = () => page.locator('[data-out="readBack-4"]').textContent();
+  const [before, standard] = [(await results(page))[0][5], await readBack()];
+  await paste(cell(page, "buffer", 0, "r0"), "0.52\t0.524");
+  const after = (await results(page))[0][5];
+  assert.ok(Number(after.replace(",", "")) < Number(before.replace(",", "")) - 150);
+  assert.equal(await readBack(), standard);
+  await page.reload();
+  assert.equal((await results(page))[0][5], after);
+  await paste(cell(page, "buffer", 0, "r0"), "0.5\n0.6");
+  assert.equal(await cell(page, "buffer", 0, "r0").inputValue(), "0.52");
+  await cell(page, "buffer", 0, "r0").fill("");
+  await cell(page, "buffer", 0, "r1").fill("");
+  assert.equal((await results(page))[0][5], before);
+  await page.context().close();
+});
+
+test("entries saved by version 0.1.0 still load", async () => {
+  const page = await open("Rapid Gold BCA");
+  await page.getByRole("button", { name: "Load example" }).click();
+  await page.evaluate(() => {
+    const key = "protein-assay-app:v1";
+    const s = JSON.parse(localStorage.getItem(key));
+    for (const a of Object.values(s.assays)) delete a.buffer;
+    localStorage.setItem(key, JSON.stringify(s));
+  });
+  await page.reload();
+  assert.equal((await results(page)).length, 9);
   await page.context().close();
 });
 

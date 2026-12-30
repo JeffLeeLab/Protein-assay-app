@@ -7,6 +7,7 @@ Works out sample concentrations from plate-reader absorbances for three Thermo F
 1. Pick the assay at the top, then the standard series and number of replicates on the left.
 2. Type or paste raw absorbances for the standards. The 0 µg/mL row is the blank, which is subtracted for you.
 3. Type or paste the samples. Unnamed samples are called Sample 1, Sample 2 and so on.
+   If your sample buffer differs from the standards' diluent, also fill in the sample buffer blank.
 4. Check the curve. R² alone can hide a poor low end, so also look at **% of true**: how closely each standard reads back.
 5. Download the results as Excel (with the plot), CSV, or a PDF of the plot. Gel loading volumes are at the bottom of the page.
 

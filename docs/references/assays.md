@@ -23,8 +23,18 @@ The guides write "four-parameter (quadratic)", but these are two different curve
 
 Two consequences:
 
-- Subtracting the blank does not change the concentrations, because every model here fits its own intercept. A test checks this. What matters is treating standards and samples the same way: subtract from both or from neither.
-- The blank should be in the same buffer as the samples. Dilution-Free standards come in 0.9% saline. If the sample buffer itself gives colour (for example, it contains a reducing agent), a water or saline blank will not remove that, and samples will read high. The app uses one blank for everything.
+- Subtracting the same blank from everything does not change the concentrations, because every model here fits its own intercept. A test checks this. What matters is treating standards and samples the same way: subtract from both or from neither.
+- The blank should be in the same buffer as the samples. Dilution-Free standards come in 0.9% saline. If the sample buffer itself gives colour (for example, it contains a reducing agent), a water or saline blank will not remove that, and samples will read high. For that case the app has an optional **sample buffer blank**.
+
+### Sample buffer blank
+
+Fill this in when the sample buffer differs from the standards' diluent. Prepare it as a sample with no protein, diluted the same way as the samples. If samples were diluted by different amounts, one buffer blank cannot match them all.
+
+- Samples have the sample buffer blank subtracted **in place of** the standards' blank. Both already contain the reagent's own colour, so subtracting both would remove it twice.
+- Standards still have only their own blank subtracted, so the curve does not change.
+- It is ignored, with a warning, if there is no blank among the standards: the samples and the curve would then have different baselines.
+
+This is the lab's choice. The Thermo Fisher guides describe a single blank.
 
 ## The protocols.io template
 
