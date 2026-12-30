@@ -1,6 +1,6 @@
 # Protein Assay Calculator
 
-Works out sample concentrations from plate-reader absorbances for three Thermo Fisher protein assays: **BCA**, **Rapid Gold BCA** and **Pierce 660 nm**. It runs entirely in your browser, and your readings are never sent anywhere.
+Works out sample concentrations from plate-reader absorbances for three Thermo Fisher protein assays: **BCA**, **Rapid Gold BCA** and **Pierce 660 nm**. It runs entirely in your browser. Your readings are not sent anywhere, unless you choose to use [Fill from image](#fill-from-image).
 
 ## Using it
 
@@ -14,6 +14,16 @@ Works out sample concentrations from plate-reader absorbances for three Thermo F
 "Load example" on the Rapid Gold BCA and Pierce 660 tabs shows a real plate.
 
 How blanks are handled, and where the standard values come from: [docs/references/assays.md](docs/references/assays.md).
+
+## Fill from image
+
+Reads a plate-reader screenshot or a photo of handwritten notes into the tables, using [DeepSeek](https://api-docs.deepseek.com/guides/vision/). You can add instructions, such as which columns are standards. Nothing is filled in until you have compared the values with the image and accepted them. Misread digits can look normal, so check every value. If your plate reader can export text or Excel, pasting is safer.
+
+**Setting up a lab.** One person creates a key at [platform.deepseek.com](https://platform.deepseek.com/api_keys), selects **Fill from image** and saves it, then selects **Key and lab link > Copy setup link**. Everyone else opens that link once per browser.
+
+- Anyone with the link can spend the credit on that DeepSeek account. Share it privately and keep the balance small. To cancel it, delete the key at DeepSeek.
+- Never put the key or the link in this repository.
+- The image and instructions go to DeepSeek, a company in China. Check your institution's rules, and do not send patient details or anything confidential.
 
 ## Running it locally
 

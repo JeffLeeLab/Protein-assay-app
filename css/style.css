@@ -173,6 +173,43 @@ td.tight, th.tight { padding: 0; width: 34px; }
   h1 { font-size: 28px; }
 }
 
+/* Fill from image */
+dialog.ai {
+  width: min(1100px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--bg);
+  color: var(--text);
+  padding: 26px 28px;
+}
+dialog.ai[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+dialog.ai::backdrop { background: rgb(61 58 42 / 0.45); }
+dialog.ai p { margin: 0; }
+.ai-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.row.nowrap { flex-wrap: nowrap; }
+textarea.field { height: auto; padding: 9px 12px; resize: vertical; display: block; }
+.as-button { display: inline-flex; align-items: center; cursor: pointer; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.visually-hidden:focus-visible + .as-button { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cropper { position: relative; justify-self: center; line-height: 0; cursor: crosshair; touch-action: none; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); }
+.cropper canvas { max-width: 100%; max-height: 48vh; }
+.crop-box { position: absolute; border: 2px solid var(--primary); box-shadow: 0 0 0 9999px rgb(61 58 42 / 0.5); pointer-events: none; }
+.ai-review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.ai-image { position: sticky; top: 0; display: block; overflow: auto; max-height: 62vh; border: 1px solid var(--border); border-radius: var(--radius); cursor: zoom-in; }
+.ai-image img { display: block; width: 100%; }
+.ai-image.zoomed { cursor: zoom-out; }
+.ai-image.zoomed img { width: 220%; }
+.ai-values { grid-template-columns: minmax(0, 1fr); }
+td.doubt input { background: #f8e3a8; }
+#content .note .btn { margin-left: 8px; }
+
+@media (max-width: 760px) {
+  dialog.ai { padding: 18px 16px; }
+  .ai-review { grid-template-columns: minmax(0, 1fr); }
+  .ai-image { position: static; max-height: 40vh; }
+}
+
 @media print {
   body { display: block; background: #fff; }
   #sidebar, #tabs, .btn, .toggle, .remove { display: none; }

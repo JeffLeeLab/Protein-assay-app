@@ -16,7 +16,7 @@ export const newStandard = (conc = "") => ({ conc: String(conc), r: three(""), x
 export const newSample = () => ({ name: "", r: three(""), x: three(false), df: "1" });
 
 /** Optional blank in the samples' own buffer. */
-const newBuffer = () => ({ r: three(""), x: three(false) });
+export const newBuffer = () => ({ r: three(""), x: three(false) });
 
 export function newAssayState(assay) {
   const standards = {};

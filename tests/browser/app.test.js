@@ -1,58 +1,27 @@
 // Drives the real page in Chromium. Needs Playwright (see README).
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { cell, results, startApp } from "./helpers.js";
 import { mkdtemp, readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { execFileSync } from "node:child_process";
 
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
-const root = new URL("../..", import.meta.url).pathname;
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
-
-let server, browser, base;
-const errors = [];
+let app, base, browser, errors;
+const open = (...args) => app.open(...args);
 
 before(async () => {
-  server = createServer(async (req, res) => {
-    const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^\/repo\//, "/");
-    try {
-      const body = await readFile(join(root, path === "/" ? "index.html" : path));
-      res.writeHead(200, { "content-type": TYPES[extname(path)] ?? "text/html" }).end(body);
-    } catch {
-      res.writeHead(404).end();
-    }
-  });
-  await new Promise((r) => server.listen(0, r));
-  // GitHub Pages serves a project site from a subfolder, so test from one.
-  base = `http://localhost:${server.address().port}/repo/`;
-  browser = await chromium.launch();
+  app = await startApp();
+  ({ base, browser, errors } = app);
 });
-after(async () => {
-  await browser?.close();
-  server?.close();
-});
+after(() => app?.stop());
 
-async function open(tab) {
-  const page = await (await browser.newContext({ acceptDownloads: true, viewport: { width: 1400, height: 1000 } })).newPage();
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.goto(base);
-  if (tab) await page.getByRole("button", { name: tab, exact: true }).click();
-  return page;
-}
-const cell = (page, table, row, col) => page.locator(`input[data-table="${table}"][data-row="${row}"][data-col="${col}"]`);
 const paste = (locator, text) =>
   locator.evaluate((el, t) => {
     const data = new DataTransfer();
     data.setData("text/plain", t);
     el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   }, text);
-const results = (page) => page.locator("#results-table tbody tr").evaluateAll((rows) =>
-  rows.map((r) => [...r.cells].map((c) => c.textContent)));
 
 test("example gives a curve, results and saved entries", async () => {
   const page = await open("Rapid Gold BCA");

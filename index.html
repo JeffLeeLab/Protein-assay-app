@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- connect-src 'none': the page cannot send readings anywhere. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <!-- connect-src: "Fill from image" may contact DeepSeek; nothing else can be contacted. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src https://api.deepseek.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <title>Protein Assay Calculator</title>
   <meta name="description" content="Standard curves and sample concentrations for BCA, Rapid Gold BCA and Pierce 660 nm protein assays. Runs in your browser.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">

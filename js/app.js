@@ -2,9 +2,12 @@
 // from it after each change. Tables are rebuilt only when their shape changes,
 // so typing never loses focus.
 
+import { readSetupLink } from "./ai-key.js";
+import { openImagePanel } from "./ai-panel.js";
 import { analyse, equationText, LIMITS, STATUS_TEXT } from "./analysis.js";
 import { ASSAYS, assayById } from "./assays.js";
 import { buildChart, chartToSvg, formatNumber } from "./chart.js";
+import { h } from "./dom.js";
 import { EXAMPLES } from "./examples.js";
 import { downloadCsv, downloadPdf, downloadXlsx } from "./export.js";
 import { MODELS } from "./fit.js";
@@ -29,21 +32,6 @@ const rowsOf = (table) => {
   return table === "buffer" ? [current().buffer] : current().samples;
 };
 const repsOf = (table) => (table === "standards" ? current().stdReps : current().sampleReps);
-
-// ---- Small DOM helper. Text always goes in as text, never as HTML. ----
-
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (k === "dataset") Object.assign(el.dataset, v);
-    else if (k in el && k !== "list") el[k] = v;
-    else el.setAttribute(k, v);
-  }
-  el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
-  return el;
-}
 
 const fmt = (v, digits) => (v === null || v === undefined ? "" : formatNumber(v.toFixed(digits)));
 const fmtConc = (v) => (v === null ? "" : fmt(v, v >= 100 ? 0 : 1));
@@ -85,6 +73,7 @@ function render() {
       h("h1", {}, assay().name),
       h("p", { className: "muted" }, `Read at ${assay().wavelength} nm. Enter raw absorbances; the blank is subtracted for you.`),
       h("div", { className: "row" },
+        h("button", { className: "btn", onclick: fillFromImage }, "Fill from image"),
         EXAMPLES[assay().id] && h("button", { className: "btn", onclick: loadExample }, "Load example"),
         h("button", { className: "btn", onclick: clearAll }, "Clear this assay")),
       ui.message),
@@ -174,7 +163,7 @@ function sidebar() {
       h("ul", { className: "small" }, a.docs.map((d) =>
         h("li", {}, h("a", { href: d.url, target: "_blank", rel: "noopener" }, `${d.label} (PDF)`))))),
     h("p", { className: "muted small" },
-      "Readings stay in this browser and are remembered until you clear them. On a shared computer, clear them when you finish."));
+      "Readings stay in this browser and are remembered until you clear them. The one exception is Fill from image, which sends that image to DeepSeek. On a shared computer, clear your readings when you finish."));
 }
 
 // ---- Entry tables ----
@@ -359,6 +348,26 @@ function flipStandards() {
   refresh();
 }
 
+function fillFromImage() {
+  const id = state.tab;
+  const before = current();
+  openImagePanel({
+    assay: assay(),
+    state: before,
+    onAccept: (next, summary) => {
+      state.assays[id] = next;
+      render();
+      say(`${summary} `, h("button", {
+        className: "btn",
+        onclick: () => {
+          state.assays[id] = before;
+          render();
+        },
+      }, "Undo"));
+    },
+  });
+}
+
 function loadExample() {
   if (hasReadings(current()) && !confirm(`Replace your ${assay().tab} readings with the example?`)) return;
   state.assays[state.tab] = exampleState(assay());
@@ -397,9 +406,9 @@ function gelInputs() {
       }, BUFFER_STRENGTHS.map((b) => h("option", { value: b, selected: b === g.strength }, `${b}x`)))));
 }
 
-function say(text) {
+function say(text, ...extra) {
   ui.message.hidden = !text;
-  ui.message.textContent = text ?? "";
+  ui.message.replaceChildren(text ?? "", ...extra);
 }
 
 async function download(button, run) {
@@ -590,3 +599,10 @@ function drawGel(gel, hasResults) {
 }
 
 render();
+
+const setup = () => {
+  const message = readSetupLink();
+  if (message) say(message);
+};
+setup();
+window.addEventListener("hashchange", setup);
